@@ -18,6 +18,7 @@ vi.mock('@openimis/fe-core', () => ({
 vi.mock('react-intl', () => ({ injectIntl: (component) => component }));
 vi.mock('../pickers/BeneficiaryStatusPicker', () => ({ default: () => null }));
 vi.mock('../pickers/BenefitPlanTypePicker', () => ({ default: () => null }));
+vi.mock('../pickers/ProgrammePicker', () => ({ default: () => null }));
 
 const { default: BenefitPlanFilter } = await import('./BenefitPlanFilter');
 const { DEFAULT_DEBOUNCE_TIME } = await import('../constants');

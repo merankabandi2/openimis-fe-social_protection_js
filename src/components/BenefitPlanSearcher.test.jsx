@@ -1,7 +1,7 @@
 /* eslint-disable import/no-extraneous-dependencies -- Vitest runs from the frontend assembly */
 import React from 'react';
 import {
-  act, fireEvent, render, screen,
+  act, fireEvent, render, screen, within,
 } from '@testing-library/react';
 import {
   describe, expect, it, vi,
@@ -135,5 +135,16 @@ describe('BenefitPlanSearcher results title', () => {
     renderSearcher({ fetchingBenefitPlans: false, fetchedBenefitPlans: true });
 
     expect(screen.getByText('benefitPlan.searcherResultsTitle')).toBeInTheDocument();
+  });
+});
+
+describe('BenefitPlanSearcher programme column', () => {
+  it('shows the programme of each benefit plan, empty when it has none', () => {
+    renderSearcher({
+      benefitPlans: [{ ...ACTIVE, programme: { name: 'Merankabandi' } }, { ...DELETED, programme: null }],
+    });
+
+    expect(within(screen.getByTestId('row-plan-1')).getByText('Merankabandi')).toBeInTheDocument();
+    expect(within(screen.getByTestId('row-plan-2')).queryByText('Merankabandi')).not.toBeInTheDocument();
   });
 });

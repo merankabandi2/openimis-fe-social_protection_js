@@ -6,6 +6,7 @@ import {
   formatMessageWithValues,
   coreConfirm,
   journalize,
+  waitForMutation,
   withModulesManager,
   GetIconComponent,
 } from '@openimis/fe-core';
@@ -24,8 +25,9 @@ import {
 } from '../constants';
 import {
   fetchBenefitPlan, deleteBenefitPlan, closeBenefitPlan, updateBenefitPlan, clearBenefitPlan, createBenefitPlan,
-  undoDeleteBenefitPlan,
+  undoDeleteBenefitPlan, setBenefitPlanProgramme, programmeUuid,
 } from '../actions';
+import { isFailedOutcome, programmeErrorTranslationId, programmeFailureAlert } from '../util/programme-errors';
 import BenefitPlanHeadPanel from '../components/BenefitPlanHeadPanel';
 import BenefitPlanTabPanel from '../components/BenefitPlanTabPanel';
 import { ACTION_TYPE } from '../reducer';
@@ -60,6 +62,9 @@ function BenefitPlanPage({
   isBenefitPlanNameValid,
   isBenefitPlanCodeValid,
   isBenefitPlanSchemaValid,
+  waitForMutation,
+  setBenefitPlanProgramme,
+  showFailure,
 }) {
   const [editedBenefitPlan, setEditedBenefitPlan] = useState({});
   const [reset, setReset] = useState(() => false);
@@ -73,9 +78,25 @@ function BenefitPlanPage({
 
   const back = () => history.goBack();
 
+  const translate = (id) => formatMessage(intl, 'socialProtection', id);
+
+  // Alerts the translated reason when the backend refused the mutation for a programme rule.
+  // The programme change reports its own refusal.
+  const reportProgrammeRefusal = (finishedMutation) => {
+    if (!finishedMutation?.clientMutationId || finishedMutation.actionType === ACTION_TYPE.SET_BENEFIT_PLAN_PROGRAMME) {
+      return;
+    }
+    waitForMutation(finishedMutation.clientMutationId).then((outcome) => {
+      if (isFailedOutcome(outcome) && programmeErrorTranslationId(outcome.error)) {
+        showFailure(translate, outcome);
+      }
+    });
+  };
+
   useEffect(() => {
     if (prevSubmittingMutationRef.current && !submittingMutation) {
       journalize(mutation);
+      reportProgrammeRefusal(mutation);
       if ([
         ACTION_TYPE.DELETE_BENEFIT_PLAN,
         ACTION_TYPE.UNDO_DELETE_BENEFIT_PLAN,
@@ -123,8 +144,32 @@ function BenefitPlanPage({
 
   const canSave = () => !isMandatoryFieldsEmpty() && isValid() && doesBenefitPlanChange();
 
-  const handleSave = () => {
+  const handleSave = async () => {
     if (benefitPlanUuid) {
+      const programmeChanged = programmeUuid(editedBenefitPlan?.programme) !== programmeUuid(benefitPlan?.programme);
+      const otherFieldsChanged = !_.isEqual(_.omit(benefitPlan, 'programme'), _.omit(editedBenefitPlan, 'programme'));
+      if (programmeChanged) {
+        const outcome = await setBenefitPlanProgramme(
+          benefitPlan.id,
+          programmeUuid(editedBenefitPlan?.programme),
+          formatMessageWithValues(
+            intl,
+            'socialProtection',
+            'programme.setBenefitPlanProgramme.mutationLabel',
+            titleParams(editedBenefitPlan),
+          ),
+        );
+        if (isFailedOutcome(outcome)) {
+          // Nothing else is saved, and the form shows the programme the plan really has.
+          showFailure(translate, outcome);
+          setEditedBenefitPlan({ ...editedBenefitPlan, programme: benefitPlan.programme });
+          return;
+        }
+        if (!otherFieldsChanged) {
+          fetchBenefitPlan(modulesManager, [`id: "${benefitPlan.id}"`]);
+          return;
+        }
+      }
       updateBenefitPlan(
         editedBenefitPlan,
         formatMessageWithValues(intl, 'socialProtection', 'benefitPlan.update.mutationLabel', titleParams(editedBenefitPlan)),
@@ -267,6 +312,9 @@ const mapDispatchToProps = (dispatch) => bindActionCreators({
   createBenefitPlan,
   coreConfirm,
   journalize,
+  waitForMutation,
+  setBenefitPlanProgramme,
+  showFailure: programmeFailureAlert,
 }, dispatch);
 
 export { StyledPage };

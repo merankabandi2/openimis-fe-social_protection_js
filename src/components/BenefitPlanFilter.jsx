@@ -10,6 +10,7 @@ import { CONTAINS_LOOKUP, DEFAULT_DEBOUNCE_TIME, EMPTY_STRING } from '../constan
 import { defaultFilterStyles } from '../util/styles';
 import BeneficiaryStatusPicker from '../pickers/BeneficiaryStatusPicker';
 import BenefitPlanTypePicker from '../pickers/BenefitPlanTypePicker';
+import ProgrammePicker from '../pickers/ProgrammePicker';
 
 const StyledGrid = styled(Grid)(({ theme }) => ({
   ...defaultFilterStyles(theme).form,
@@ -106,6 +107,20 @@ function BenefitPlanFilter({
             label="benefitPlan.name"
             value={filterTextFieldValue('name')}
             onChange={onChangeStringFilter('name', CONTAINS_LOOKUP)}
+          />
+        </StyledGridItem>
+        <StyledGridItem size={GRID_RESPONSIVE_STANDARD}>
+          <ProgrammePicker
+            withLabel
+            label={formatMessage(intl, 'socialProtection', 'benefitPlan.programme')}
+            value={filterValue('programme') ?? null}
+            onChange={(v) => onChangeFilters([
+              {
+                id: 'programme',
+                value: v,
+                filter: v ? `programme_Id: "${v.uuid}"` : '',
+              },
+            ])}
           />
         </StyledGridItem>
         <StyledGridItem size={GRID_RESPONSIVE_STANDARD}>
