@@ -7,6 +7,9 @@ import {
   formatGQLString,
   graphqlWithVariables,
   prepareMutation,
+  decodeId,
+  mutationErrorText,
+  waitForMutation,
 } from '@openimis/fe-core';
 import { ACTION_TYPE } from './reducer';
 import {
@@ -35,6 +38,40 @@ const BENEFIT_PLAN_FULL_PROJECTION = () => [
   'version',
   'userUpdated {username}',
   'hasPaymentPlans',
+];
+
+const BENEFIT_PLAN_WITH_PROGRAMME_PROJECTION = () => [
+  ...BENEFIT_PLAN_FULL_PROJECTION(),
+  'programme {id, uuid, code, name}',
+];
+
+const PROGRAMME_FULL_PROJECTION = () => [
+  'id',
+  'uuid',
+  'code',
+  'name',
+  'description',
+  'isDeleted',
+  'dateCreated',
+  'dateUpdated',
+  'version',
+];
+
+const PROGRAMME_MEMBER_PROJECTION = () => [
+  'id',
+  'uuid',
+  'isDefault',
+  'userId',
+  'username',
+  'lastName',
+  'otherNames',
+];
+
+const MY_PROGRAMMES_PROJECTION = () => [
+  'id',
+  'uuid',
+  'isDefault',
+  'programme { id uuid code name description }',
 ];
 
 const UPLOAD_HISTORY_FULL_PROJECTION = () => [
@@ -98,7 +135,7 @@ const PROJECT_FULL_PROJECTION = (modulesManager) => [
 ];
 
 export function fetchBenefitPlans(params) {
-  const payload = formatPageQueryWithCount('benefitPlan', params, BENEFIT_PLAN_FULL_PROJECTION());
+  const payload = formatPageQueryWithCount('benefitPlan', params, BENEFIT_PLAN_WITH_PROGRAMME_PROJECTION());
   return graphql(payload, ACTION_TYPE.SEARCH_BENEFIT_PLANS);
 }
 
@@ -217,7 +254,7 @@ export const clearBeneficiariesGroup = () => (dispatch) => {
 };
 
 export function fetchBenefitPlan(modulesManager, params) {
-  const payload = formatPageQuery('benefitPlan', params, BENEFIT_PLAN_FULL_PROJECTION(modulesManager));
+  const payload = formatPageQuery('benefitPlan', params, BENEFIT_PLAN_WITH_PROGRAMME_PROJECTION(modulesManager));
   return graphql(payload, ACTION_TYPE.GET_BENEFIT_PLAN);
 }
 
@@ -328,7 +365,19 @@ function dateTimeToDate(date) {
   return date.split('T')[0];
 }
 
-function formatBenefitPlanGQL(benefitPlan) {
+// Raw programme uuid of a benefit plan form value; null when the plan has no programme.
+export function programmeUuid(programme) {
+  if (!programme) return null;
+  return (programme.uuid ?? (programme.id ? decodeId(programme.id) : null))?.toLowerCase() ?? null;
+}
+
+// Only create carries the programme; an existing plan's programme changes through setBenefitPlanProgramme.
+function formatProgrammeGQL(benefitPlan) {
+  const uuid = programmeUuid(benefitPlan?.programme);
+  return !benefitPlan?.id && uuid ? `programmeId: "${uuid}"` : '';
+}
+
+export function formatBenefitPlanGQL(benefitPlan) {
   return `
     ${benefitPlan?.id ? `id: "${benefitPlan.id}"` : ''}
     ${benefitPlan?.name ? `name: "${formatGQLString(benefitPlan.name)}"` : ''}
@@ -342,7 +391,8 @@ function formatBenefitPlanGQL(benefitPlan) {
     ${benefitPlan?.description ? `description: "${formatGQLString(benefitPlan.description)}"` : 'description: ""'}
     ${benefitPlan?.beneficiaryDataSchema
     ? `beneficiaryDataSchema: ${JSON.stringify(benefitPlan.beneficiaryDataSchema)}` : 'beneficiaryDataSchema: "{}"'}
-    ${benefitPlan?.jsonExt ? `jsonExt: ${JSON.stringify(benefitPlan.jsonExt)}` : ''}`;
+    ${benefitPlan?.jsonExt ? `jsonExt: ${JSON.stringify(benefitPlan.jsonExt)}` : ''}
+    ${formatProgrammeGQL(benefitPlan)}`;
 }
 
 function formatBeneficiaryGQL(beneficiary) {
@@ -851,3 +901,116 @@ export function bulkUpdateGroupBeneficiaryTimeEntries(params, clientMutationLabe
     },
   );
 }
+
+export function fetchProgrammes(params) {
+  const payload = formatPageQueryWithCount('programme', params, PROGRAMME_FULL_PROJECTION());
+  return graphql(payload, ACTION_TYPE.SEARCH_PROGRAMMES);
+}
+
+export function fetchProgramme(params) {
+  const payload = formatPageQuery('programme', params, PROGRAMME_FULL_PROJECTION());
+  return graphql(payload, ACTION_TYPE.GET_PROGRAMME);
+}
+
+export const clearProgramme = () => (dispatch) => {
+  dispatch({
+    type: CLEAR(ACTION_TYPE.GET_PROGRAMME),
+  });
+};
+
+export function fetchProgrammeMembers(programmeId, params = []) {
+  const payload = formatPageQueryWithCount(
+    'programmeMembers',
+    [`programmeId: "${programmeId}"`, ...params],
+    PROGRAMME_MEMBER_PROJECTION(),
+  );
+  return graphql(payload, ACTION_TYPE.SEARCH_PROGRAMME_MEMBERS);
+}
+
+export function fetchMyProgrammes() {
+  const payload = formatQuery('myProgrammes', null, MY_PROGRAMMES_PROJECTION());
+  return graphql(payload, ACTION_TYPE.GET_MY_PROGRAMMES);
+}
+
+// Dispatches the mutation and resolves with its outcome ({ status, error }): the mutation log once
+// the backend has processed it, or a failed outcome when the request itself was refused.
+function programmeMutation(operation, input, successType, clientMutationLabel) {
+  const mutation = formatMutation(operation, input, clientMutationLabel);
+  const requestedDateTime = new Date();
+  return async (dispatch) => {
+    const response = await dispatch(graphql(
+      mutation.payload,
+      [REQUEST(ACTION_TYPE.MUTATION), SUCCESS(successType), ERROR(ACTION_TYPE.MUTATION)],
+      {
+        actionType: successType,
+        clientMutationId: mutation.clientMutationId,
+        clientMutationLabel,
+        requestedDateTime,
+      },
+    ));
+    const errors = response?.payload?.errors;
+    if (errors?.length) return { status: 1, error: mutationErrorText(errors) };
+    if (response?.error) return { status: 1, error: null };
+    return dispatch(waitForMutation(mutation.clientMutationId));
+  };
+}
+
+function formatProgrammeEntityGQL(programme) {
+  return `
+    ${programme?.id ? `id: "${programme.id}"` : ''}
+    ${programme?.code ? `code: "${formatGQLString(programme.code)}"` : ''}
+    ${programme?.name ? `name: "${formatGQLString(programme.name)}"` : ''}
+    description: "${formatGQLString(programme?.description ?? '')}"`;
+}
+
+const formatUuidList = (uuids) => `[${(uuids || []).map((uuid) => `"${uuid}"`).join(',')}]`;
+
+export const createProgramme = (programme, clientMutationLabel) => programmeMutation(
+  'createProgramme',
+  formatProgrammeEntityGQL(programme),
+  ACTION_TYPE.CREATE_PROGRAMME,
+  clientMutationLabel,
+);
+
+export const updateProgramme = (programme, clientMutationLabel) => programmeMutation(
+  'updateProgramme',
+  formatProgrammeEntityGQL(programme),
+  ACTION_TYPE.UPDATE_PROGRAMME,
+  clientMutationLabel,
+);
+
+export const deleteProgramme = (programme, clientMutationLabel) => programmeMutation(
+  'deleteProgramme',
+  `ids: ["${programme?.id}"]`,
+  ACTION_TYPE.DELETE_PROGRAMME,
+  clientMutationLabel,
+);
+
+export const addProgrammeMembers = (programmeId, userIds, clientMutationLabel) => programmeMutation(
+  'addProgrammeMembers',
+  `programmeId: "${programmeId}" userIds: ${formatUuidList(userIds)}`,
+  ACTION_TYPE.ADD_PROGRAMME_MEMBERS,
+  clientMutationLabel,
+);
+
+export const removeProgrammeMembers = (programmeId, userIds, clientMutationLabel) => programmeMutation(
+  'removeProgrammeMembers',
+  `programmeId: "${programmeId}" userIds: ${formatUuidList(userIds)}`,
+  ACTION_TYPE.REMOVE_PROGRAMME_MEMBERS,
+  clientMutationLabel,
+);
+
+export const setMyDefaultProgramme = (programmeId, clientMutationLabel) => programmeMutation(
+  'setMyDefaultProgramme',
+  `programmeId: "${programmeId}"`,
+  ACTION_TYPE.SET_MY_DEFAULT_PROGRAMME,
+  clientMutationLabel,
+);
+
+// Attaches, moves or (empty programmeId) detaches an existing benefit plan.
+export const setBenefitPlanProgramme = (benefitPlanId, programmeId, clientMutationLabel) => programmeMutation(
+  'setBenefitPlanProgramme',
+  `id: "${benefitPlanId}" ${programmeId ? `programmeId: "${programmeId}"` : ''}`,
+  ACTION_TYPE.SET_BENEFIT_PLAN_PROGRAMME,
+  clientMutationLabel,
+);
