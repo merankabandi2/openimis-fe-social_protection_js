@@ -7,7 +7,7 @@ import {
   act, fireEvent, render, screen,
 } from '@testing-library/react';
 import {
-  describe, expect, it, vi,
+  beforeEach, describe, expect, it, vi,
 } from 'vitest';
 
 vi.mock('@openimis/fe-core', () => ({
@@ -18,11 +18,24 @@ vi.mock('@openimis/fe-core', () => ({
   withHistory: (component) => component,
   coreConfirm: vi.fn(() => ({ type: 'CORE_CONFIRM' })),
   journalize: vi.fn(() => ({ type: 'JOURNALIZE' })),
+  waitForMutation: vi.fn(),
   // The page's header actions, one button each.
-  Form: function Form({ actions }) {
-    return actions.filter(Boolean).map((action) => (
-      <button key={action.tooltip} type="button" onClick={action.doIt}>{action.tooltip}</button>
-    ));
+  // Buttons stand in for editing the programme or the name of the plan, and for saving it.
+  Form: function Form({
+    actions, edited, onEditedChanged, save,
+  }) {
+    return (
+      <>
+        {actions.filter(Boolean).map((action) => (
+          <button key={action.tooltip} type="button" onClick={action.doIt}>{action.tooltip}</button>
+        ))}
+        <button type="button" onClick={() => onEditedChanged({ ...edited, programme: { uuid: 'prog-2' } })}>
+          pick programme
+        </button>
+        <button type="button" onClick={() => onEditedChanged({ ...edited, name: 'Renamed' })}>rename</button>
+        <button type="button" onClick={() => save(edited)}>save</button>
+      </>
+    );
   },
 }));
 
@@ -34,18 +47,29 @@ vi.mock('../actions', () => ({
   clearBenefitPlan: vi.fn(() => ({ type: 'CLEAR_BENEFIT_PLAN' })),
   createBenefitPlan: vi.fn(() => ({ type: 'CREATE_BENEFIT_PLAN' })),
   undoDeleteBenefitPlan: vi.fn(() => ({ type: 'UNDO_DELETE_BENEFIT_PLAN' })),
+  setBenefitPlanProgramme: vi.fn(),
+  // Same contract as the real one: the raw uuid of a programme value.
+  programmeUuid: (programme) => programme?.uuid ?? null,
 }));
 
 vi.mock('../reducer', () => ({ ACTION_TYPE: {} }));
+vi.mock('../util/programme-errors', () => ({
+  isFailedOutcome: (outcome) => outcome?.status === 1,
+  programmeErrorTranslationId: () => null,
+  programmeFailureAlert: vi.fn(() => ({ type: 'FAILURE_ALERT' })),
+}));
 vi.mock('../components/BenefitPlanHeadPanel', () => ({ default: () => null }));
 vi.mock('../components/BenefitPlanTabPanel', () => ({ default: () => null }));
 vi.mock('../components/BenefitPlanEligibilityCriteriaPanel', () => ({ default: () => null }));
 
 const { coreConfirm } = await import('@openimis/fe-core');
+const { programmeFailureAlert } = await import('../util/programme-errors');
 const actions = await import('../actions');
 const { default: BenefitPlanPage } = await import('./BenefitPlanPage');
 
-const PLAN = { id: 'plan-1', code: 'P1', name: 'Plan 1', isDeleted: false };
+const PLAN = {
+  id: 'plan-1', code: 'P1', name: 'Plan 1', isDeleted: false, programme: { uuid: 'prog-1' },
+};
 
 const thunk = ({ dispatch, getState }) => (next) => (action) => (
   typeof action === 'function' ? action(dispatch, getState) : next(action));
@@ -86,5 +110,68 @@ describe('BenefitPlanPage header actions', () => {
 
     expect(actions[action]).toHaveBeenCalledTimes(1);
     expect(actions[action].mock.calls[0][0]).toEqual(PLAN);
+  });
+});
+
+describe('BenefitPlanPage programme change', () => {
+  const click = async (text) => act(async () => { fireEvent.click(screen.getByText(text)); });
+
+  beforeEach(() => {
+    actions.setBenefitPlanProgramme.mockReset();
+    actions.updateBenefitPlan.mockClear();
+    actions.fetchBenefitPlan.mockClear();
+    programmeFailureAlert.mockClear();
+  });
+
+  it('moves the plan through setBenefitPlanProgramme and sends no update when only the programme changed', async () => {
+    actions.setBenefitPlanProgramme.mockReturnValue(async () => ({ status: 2 }));
+    renderPage();
+
+    await click('pick programme');
+    await click('save');
+
+    expect(actions.setBenefitPlanProgramme).toHaveBeenCalledWith(
+      'plan-1',
+      'prog-2',
+      'programme.setBenefitPlanProgramme.mutationLabel',
+    );
+    expect(actions.updateBenefitPlan).not.toHaveBeenCalled();
+    expect(actions.fetchBenefitPlan).toHaveBeenCalledTimes(2);
+  });
+
+  it('also updates the plan when other fields changed', async () => {
+    actions.setBenefitPlanProgramme.mockReturnValue(async () => ({ status: 2 }));
+    renderPage();
+
+    await click('pick programme');
+    await click('rename');
+    await click('save');
+
+    expect(actions.setBenefitPlanProgramme).toHaveBeenCalledTimes(1);
+    expect(actions.updateBenefitPlan).toHaveBeenCalledTimes(1);
+    expect(actions.updateBenefitPlan.mock.calls[0][0]).toMatchObject({ name: 'Renamed' });
+  });
+
+  it('saves nothing and alerts the reason when the programme change is refused', async () => {
+    const outcome = { status: 1, error: 'social_protection.programme.change_requires_superuser' };
+    actions.setBenefitPlanProgramme.mockReturnValue(async () => outcome);
+    renderPage();
+
+    await click('pick programme');
+    await click('rename');
+    await click('save');
+
+    expect(programmeFailureAlert).toHaveBeenCalledWith(expect.any(Function), outcome);
+    expect(actions.updateBenefitPlan).not.toHaveBeenCalled();
+  });
+
+  it('does not touch the programme when it did not change', async () => {
+    renderPage();
+
+    await click('rename');
+    await click('save');
+
+    expect(actions.setBenefitPlanProgramme).not.toHaveBeenCalled();
+    expect(actions.updateBenefitPlan).toHaveBeenCalledTimes(1);
   });
 });
