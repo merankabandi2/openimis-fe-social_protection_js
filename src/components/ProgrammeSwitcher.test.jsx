@@ -66,11 +66,15 @@ describe('ProgrammeSwitcher', () => {
     expect(screen.queryByRole('button')).toBeNull();
   });
 
-  it('shows the programme name, with no choice, for a single membership', () => {
+  it('offers all programmes for a single membership', () => {
     renderSwitcher([A]);
 
-    expect(screen.getByText('Merankabandi')).toBeTruthy();
-    expect(screen.queryByRole('button')).toBeNull();
+    expect(screen.getByRole('button').textContent).toContain('Merankabandi');
+    fireEvent.click(screen.getByRole('button'));
+    fireEvent.click(screen.getByText('programme.switcher.all'));
+
+    expect(window.localStorage.getItem('socialProtection.activeProgramme')).toBe('all');
+    expect(reload).toHaveBeenCalledTimes(1);
   });
 
   it('shows the active programme on the button for several memberships', () => {
