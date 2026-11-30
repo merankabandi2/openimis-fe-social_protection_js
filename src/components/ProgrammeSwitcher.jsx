@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import {
-  Button, Divider, ListItemIcon, Menu, MenuItem, Typography,
+  Button, Divider, ListItemIcon, Menu, MenuItem,
 } from '@mui/material';
 import {
   GetIconComponent, useModulesManager, useTranslations,
@@ -28,14 +28,6 @@ function ProgrammeSwitcher() {
   const [anchorEl, setAnchorEl] = useState(null);
 
   if (!memberships?.length) return null;
-
-  if (memberships.length === 1) {
-    return (
-      <Typography color="inherit" variant="body2" noWrap>
-        {memberships[0].programme.name}
-      </Typography>
-    );
-  }
 
   const choice = getProgrammeChoice();
   const current = memberships.find((m) => sameUuid(m.programme.uuid, choice));
