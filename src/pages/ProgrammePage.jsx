@@ -137,7 +137,7 @@ function ProgrammePage({
         reset={reset}
         setReset={setReset}
         canSave={canSave}
-        save={handleSave}
+        save={() => { handleSave(); }}
         HeadPanel={ProgrammeHeadPanel}
         Panels={[ProgrammeMembersPanel]}
         rights={rights}

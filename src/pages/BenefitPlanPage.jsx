@@ -269,7 +269,7 @@ function BenefitPlanPage({
         edited={editedBenefitPlan}
         onEditedChanged={setEditedBenefitPlan}
         canSave={canSave}
-        save={handleSave}
+        save={() => { handleSave(); }}
         submittingMutation={submittingMutation}
         reset={reset}
         setReset={setReset}

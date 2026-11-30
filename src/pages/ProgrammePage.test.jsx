@@ -7,6 +7,8 @@ import {
   beforeEach, describe, expect, it, vi,
 } from 'vitest';
 
+const formProps = vi.hoisted(() => ({}));
+
 vi.mock('@openimis/fe-core', () => ({
   GetIconComponent: (name) => function Icon() { return <span>{name}</span>; },
   formatMessage: (intl, module, key) => key,
@@ -18,6 +20,7 @@ vi.mock('@openimis/fe-core', () => ({
   Form: function Form({
     actions, save, canSave, edited,
   }) {
+    formProps.save = save;
     return (
       <>
         {actions.filter(Boolean).map((action) => (
@@ -98,6 +101,17 @@ describe('ProgrammePage', () => {
     renderPage({ rights: [RIGHT_PROGRAMME_UPDATE] });
 
     expect(screen.queryByText('programme.deleteButtonTooltip')).toBeNull();
+  });
+
+  // fe-core's Form runs `this.setState({ saving: true }, this.props.save(data))`: what `save`
+  // returns becomes the state callback, and React refuses anything that is not a function.
+  it('gives the Form a save that returns nothing', async () => {
+    renderPage({ updateProgramme: vi.fn().mockResolvedValue({ status: 2 }) });
+
+    let returned;
+    await act(async () => { returned = formProps.save(PROGRAMME); });
+
+    expect(returned).toBeUndefined();
   });
 
   it('renders nothing without the update right', () => {
