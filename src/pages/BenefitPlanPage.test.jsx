@@ -10,6 +10,8 @@ import {
   beforeEach, describe, expect, it, vi,
 } from 'vitest';
 
+const formProps = vi.hoisted(() => ({}));
+
 vi.mock('@openimis/fe-core', () => ({
   GetIconComponent: (name) => function Icon() { return <span>{name}</span>; },
   formatMessage: (intl, module, key) => key,
@@ -24,6 +26,7 @@ vi.mock('@openimis/fe-core', () => ({
   Form: function Form({
     actions, edited, onEditedChanged, save,
   }) {
+    formProps.save = save;
     return (
       <>
         {actions.filter(Boolean).map((action) => (
@@ -121,6 +124,17 @@ describe('BenefitPlanPage programme change', () => {
     actions.updateBenefitPlan.mockClear();
     actions.fetchBenefitPlan.mockClear();
     programmeFailureAlert.mockClear();
+  });
+
+  // fe-core's Form runs `this.setState({ saving: true }, this.props.save(data))`: what `save`
+  // returns becomes the state callback, and React refuses anything that is not a function.
+  it('gives the Form a save that returns nothing', async () => {
+    renderPage();
+
+    let returned;
+    await act(async () => { returned = formProps.save({}); });
+
+    expect(returned).toBeUndefined();
   });
 
   it('moves the plan through setBenefitPlanProgramme and sends no update when only the programme changed', async () => {
