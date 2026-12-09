@@ -18,11 +18,12 @@ vi.mock('@openimis/fe-core', () => ({
   coreConfirm: vi.fn(() => ({ type: 'CORE_CONFIRM' })),
   // The page's header actions and the save button, one button each.
   Form: function Form({
-    actions, save, canSave, edited,
+    actions, save, canSave, edited, onEditedChanged,
   }) {
     formProps.save = save;
     return (
       <>
+        <button type="button" onClick={() => onEditedChanged({ ...edited, name: 'Renamed' })}>rename</button>
         {actions.filter(Boolean).map((action) => (
           <button key={action.tooltip} type="button" onClick={action.doIt}>{action.tooltip}</button>
         ))}
@@ -43,7 +44,9 @@ vi.mock('../components/ProgrammeHeadPanel', () => ({ default: () => null }));
 vi.mock('../components/ProgrammeMembersPanel', () => ({ default: () => null }));
 
 const { coreConfirm } = await import('@openimis/fe-core');
-const { RIGHT_PROGRAMME_DELETE, RIGHT_PROGRAMME_UPDATE } = await import('../constants');
+const {
+  RIGHT_PROGRAMME_CREATE, RIGHT_PROGRAMME_DELETE, RIGHT_PROGRAMME_MEMBERS, RIGHT_PROGRAMME_SEARCH, RIGHT_PROGRAMME_UPDATE,
+} = await import('../constants');
 const { ProgrammePage } = await import('./ProgrammePage');
 
 const PROGRAMME = {
@@ -53,7 +56,7 @@ const PROGRAMME = {
 const renderPage = (extra = {}) => {
   const props = {
     intl: {},
-    rights: [RIGHT_PROGRAMME_UPDATE, RIGHT_PROGRAMME_DELETE],
+    rights: [RIGHT_PROGRAMME_SEARCH, RIGHT_PROGRAMME_UPDATE, RIGHT_PROGRAMME_DELETE],
     history: { goBack: vi.fn(), replace: vi.fn() },
     modulesManager: { getRef: () => 'programmes/programme' },
     programmeUuid: 'prog-1',
@@ -98,7 +101,7 @@ describe('ProgrammePage', () => {
   });
 
   it('shows no delete action without the delete right', () => {
-    renderPage({ rights: [RIGHT_PROGRAMME_UPDATE] });
+    renderPage({ rights: [RIGHT_PROGRAMME_SEARCH, RIGHT_PROGRAMME_UPDATE] });
 
     expect(screen.queryByText('programme.deleteButtonTooltip')).toBeNull();
   });
@@ -114,8 +117,42 @@ describe('ProgrammePage', () => {
     expect(returned).toBeUndefined();
   });
 
-  it('renders nothing without the update right', () => {
+  it('renders nothing without a programme right', () => {
     renderPage({ rights: [] });
+
+    expect(screen.queryByText('save')).toBeNull();
+  });
+
+  it('renders nothing for an existing programme without the search right', () => {
+    renderPage({ rights: [RIGHT_PROGRAMME_UPDATE, RIGHT_PROGRAMME_MEMBERS] });
+
+    expect(screen.queryByText('save')).toBeNull();
+  });
+
+  it('saves a changed programme with the update right', () => {
+    renderPage({ rights: [RIGHT_PROGRAMME_SEARCH, RIGHT_PROGRAMME_UPDATE] });
+    fireEvent.click(screen.getByText('rename'));
+
+    expect(screen.getByText('save').disabled).toBe(false);
+  });
+
+  it('opens an existing programme with the members right but cannot save it', () => {
+    renderPage({ rights: [RIGHT_PROGRAMME_SEARCH, RIGHT_PROGRAMME_MEMBERS] });
+    fireEvent.click(screen.getByText('rename'));
+
+    expect(screen.getByText('save').disabled).toBe(true);
+  });
+
+  it('opens a new programme with the create right only', () => {
+    renderPage({ rights: [RIGHT_PROGRAMME_CREATE], programmeUuid: undefined, programme: {} });
+
+    expect(screen.getByText('save')).toBeTruthy();
+  });
+
+  it('renders nothing for a new programme without the create right', () => {
+    renderPage({
+      rights: [RIGHT_PROGRAMME_SEARCH, RIGHT_PROGRAMME_UPDATE], programmeUuid: undefined, programme: {},
+    });
 
     expect(screen.queryByText('save')).toBeNull();
   });

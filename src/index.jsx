@@ -91,6 +91,9 @@ import {
   RIGHT_BENEFICIARY_UPDATE,
   RIGHT_BENEFIT_PLAN_SEARCH,
   RIGHT_BENEFIT_PLAN_UPDATE,
+  RIGHT_PROGRAMME_CREATE,
+  RIGHT_PROGRAMME_DELETE,
+  RIGHT_PROGRAMME_MEMBERS,
   RIGHT_PROGRAMME_SEARCH,
   RIGHT_PROGRAMME_UPDATE,
 } from './constants';
@@ -146,7 +149,7 @@ const DEFAULT_CONFIG = {
     {
       path: `${ROUTE_PROGRAMME}/:programme_uuid?`,
       component: ProgrammePage,
-      rights: [RIGHT_PROGRAMME_UPDATE],
+      rights: [RIGHT_PROGRAMME_CREATE, RIGHT_PROGRAMME_UPDATE, RIGHT_PROGRAMME_DELETE, RIGHT_PROGRAMME_MEMBERS],
       icon: 'Edit',
       text: 'socialProtection.menu.socialProtection.programme',
     },

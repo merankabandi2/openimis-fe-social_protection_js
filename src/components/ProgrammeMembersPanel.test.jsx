@@ -41,7 +41,7 @@ vi.mock('../util/programme-errors', () => ({
 
 const actions = await import('../actions');
 const { ProgrammeMembersPanel } = await import('./ProgrammeMembersPanel');
-const { RIGHT_PROGRAMME_UPDATE } = await import('../constants');
+const { RIGHT_PROGRAMME_MEMBERS, RIGHT_PROGRAMME_UPDATE } = await import('../constants');
 
 const MEMBER = {
   id: 'm1', userId: 'user-1', username: 'jdoe', lastName: 'Doe', otherNames: 'John', isDefault: true,
@@ -53,7 +53,7 @@ const thunk = ({ dispatch, getState }) => (next) => (action) => {
   return typeof action === 'function' ? action(dispatch, getState) : next(action);
 };
 
-const renderPanel = () => {
+const renderPanel = (rights = [RIGHT_PROGRAMME_MEMBERS]) => {
   const store = createStore(
     combineReducers({
       socialProtection: (state = {
@@ -64,7 +64,7 @@ const renderPanel = () => {
   );
   render(
     <Provider store={store}>
-      <ProgrammeMembersPanel intl={{}} edited={{ id: 'prog-1', name: 'P' }} rights={[RIGHT_PROGRAMME_UPDATE]} />
+      <ProgrammeMembersPanel intl={{}} edited={{ id: 'prog-1', name: 'P' }} rights={rights} />
     </Provider>,
   );
 };
@@ -81,6 +81,13 @@ describe('ProgrammeMembersPanel', () => {
     expect(actions.fetchProgrammeMembers).toHaveBeenCalledWith('prog-1', ['first: 10', 'offset: 0']);
     expect(screen.getByText('jdoe')).toBeTruthy();
     expect(screen.getByText('Doe John')).toBeTruthy();
+  });
+
+  it('neither loads nor shows the members without the members right', () => {
+    renderPanel([RIGHT_PROGRAMME_UPDATE]);
+
+    expect(actions.fetchProgrammeMembers).not.toHaveBeenCalled();
+    expect(screen.queryByText('jdoe')).toBeNull();
   });
 
   it('removes a member by user id, then reloads the list', async () => {

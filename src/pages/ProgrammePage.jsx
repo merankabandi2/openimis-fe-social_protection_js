@@ -14,7 +14,12 @@ import { connect } from 'react-redux';
 import _ from 'lodash';
 import { styled } from '@mui/material/styles';
 import {
-  RIGHT_PROGRAMME_DELETE, RIGHT_PROGRAMME_UPDATE, SOCIAL_PROTECTION_ROUTE_PROGRAMME,
+  RIGHT_PROGRAMME_CREATE,
+  RIGHT_PROGRAMME_DELETE,
+  RIGHT_PROGRAMME_MEMBERS,
+  RIGHT_PROGRAMME_SEARCH,
+  RIGHT_PROGRAMME_UPDATE,
+  SOCIAL_PROTECTION_ROUTE_PROGRAMME,
 } from '../constants';
 import {
   fetchProgramme, clearProgramme, createProgramme, updateProgramme, deleteProgramme,
@@ -70,9 +75,18 @@ function ProgrammePage({
 
   const back = () => history.goBack();
 
+  // A new programme needs the create right; an existing one is read with the search right
+  // and opened with any right that acts on it.
+  const canOpen = programmeUuid
+    ? rights.includes(RIGHT_PROGRAMME_SEARCH)
+      && [RIGHT_PROGRAMME_UPDATE, RIGHT_PROGRAMME_DELETE, RIGHT_PROGRAMME_MEMBERS].some((r) => rights.includes(r))
+    : rights.includes(RIGHT_PROGRAMME_CREATE);
+  const canEdit = rights.includes(programmeUuid ? RIGHT_PROGRAMME_UPDATE : RIGHT_PROGRAMME_CREATE);
+
   const isMandatoryFieldsEmpty = () => !(editedProgramme?.code && editedProgramme?.name);
 
-  const canSave = () => !isMandatoryFieldsEmpty()
+  const canSave = () => canEdit
+    && !isMandatoryFieldsEmpty()
     && !editedProgramme?.isDeleted
     && !_.isEqual(programme, editedProgramme);
 
@@ -124,7 +138,7 @@ function ProgrammePage({
   ];
 
   return (
-    rights.includes(RIGHT_PROGRAMME_UPDATE) && (
+    canOpen && (
     <StyledPage>
       <Form
         module="socialProtection"

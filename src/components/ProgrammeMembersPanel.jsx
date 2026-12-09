@@ -15,7 +15,7 @@ import {
 } from '@openimis/fe-core';
 import {
   DEFAULT_PAGE_SIZE,
-  RIGHT_PROGRAMME_UPDATE,
+  RIGHT_PROGRAMME_MEMBERS,
   ROWS_PER_PAGE_OPTIONS,
 } from '../constants';
 import {
@@ -53,7 +53,8 @@ function ProgrammeMembersPanel({ intl, edited, rights }) {
   const [usersToAdd, setUsersToAdd] = useState([]);
 
   const programmeId = edited?.id;
-  const canUpdate = rights.includes(RIGHT_PROGRAMME_UPDATE) && !edited?.isDeleted;
+  const canSeeMembers = rights.includes(RIGHT_PROGRAMME_MEMBERS);
+  const canUpdate = canSeeMembers && !edited?.isDeleted;
   const translate = (id) => formatMessage(intl, 'socialProtection', id);
 
   const load = (nextPage = page, nextPageSize = pageSize) => dispatch(fetchProgrammeMembers(
@@ -62,7 +63,7 @@ function ProgrammeMembersPanel({ intl, edited, rights }) {
   ));
 
   useEffect(() => {
-    if (programmeId) load();
+    if (programmeId && canSeeMembers) load();
   }, [programmeId]);
 
   const apply = async (action, userIds, labelId) => {
@@ -110,7 +111,7 @@ function ProgrammeMembersPanel({ intl, edited, rights }) {
     ));
   }
 
-  if (!programmeId) return null;
+  if (!programmeId || !canSeeMembers) return null;
 
   return (
     <StyledPaper>
