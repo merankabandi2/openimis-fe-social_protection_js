@@ -16,6 +16,7 @@ import { IconButton, Tooltip } from '@mui/material';
 import {
   DEFAULT_PAGE_SIZE,
   RIGHT_PROGRAMME_DELETE,
+  RIGHT_PROGRAMME_MEMBERS,
   RIGHT_PROGRAMME_UPDATE,
   ROWS_PER_PAGE_OPTIONS,
   SOCIAL_PROTECTION_ROUTE_PROGRAMME,
@@ -70,9 +71,11 @@ function ProgrammeSearcher({
     },
   );
 
+  const canOpen = rights.includes(RIGHT_PROGRAMME_UPDATE) || rights.includes(RIGHT_PROGRAMME_MEMBERS);
+
   const headers = () => {
     const result = ['programme.code', 'programme.name', 'programme.description'];
-    if (rights.includes(RIGHT_PROGRAMME_UPDATE)) result.push('emptyLabel');
+    if (canOpen) result.push('emptyLabel');
     if (rights.includes(RIGHT_PROGRAMME_DELETE)) result.push('emptyLabel');
     return result;
   };
@@ -81,7 +84,7 @@ function ProgrammeSearcher({
     `${modulesManager.getRef(SOCIAL_PROTECTION_ROUTE_PROGRAMME)}/${programme?.id}`
   );
 
-  const onDoubleClick = (programme, newTab = false) => rights.includes(RIGHT_PROGRAMME_UPDATE)
+  const onDoubleClick = (programme, newTab = false) => canOpen
     && !deletedProgrammeUuids.includes(programme.id)
     && historyPush(modulesManager, history, SOCIAL_PROTECTION_ROUTE_PROGRAMME, [programme?.id], newTab);
 
@@ -91,7 +94,7 @@ function ProgrammeSearcher({
       (programme) => programme.name,
       (programme) => programme.description,
     ];
-    if (rights.includes(RIGHT_PROGRAMME_UPDATE)) {
+    if (canOpen) {
       formatters.push((programme) => (
         <Tooltip title={translate('programme.editButtonTooltip')}>
           <IconButton

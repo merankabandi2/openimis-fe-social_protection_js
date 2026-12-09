@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
+import { useSelector } from 'react-redux';
 import { TextField } from '@mui/material';
 
 import {
   Autocomplete, useModulesManager, useTranslations, useGraphqlQuery,
 } from '@openimis/fe-core';
+import { RIGHT_PROGRAMME_SEARCH } from '../constants';
 
 function ProgrammePicker(props) {
   const {
@@ -22,6 +24,9 @@ function ProgrammePicker(props) {
   } = props;
 
   const modulesManager = useModulesManager();
+  const rights = useSelector((state) => state.core?.user?.i_user?.rights ?? []);
+  // The programme list needs the programme search right; without it the value is only shown.
+  const canSearch = rights.includes(RIGHT_PROGRAMME_SEARCH);
   const [filters, setFilters] = useState({ isDeleted: false });
   const { formatMessage } = useTranslations('socialProtection', modulesManager);
 
@@ -50,7 +55,7 @@ function ProgrammePicker(props) {
     <Autocomplete
       multiple={multiple}
       error={error}
-      readOnly={readOnly}
+      readOnly={readOnly || !canSearch}
       options={programmes}
       isLoading={isLoading}
       value={value}

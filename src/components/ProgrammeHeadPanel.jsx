@@ -12,6 +12,7 @@ import {
   DESCRIPTION_MAX_LENGTH,
   PROGRAMME_MAX_CODE_LENGTH,
   PROGRAMME_MAX_NAME_LENGTH,
+  RIGHT_PROGRAMME_UPDATE,
 } from '../constants';
 
 const StyledGrid = styled(Grid)(({ theme }) => ({
@@ -24,8 +25,8 @@ const StyledGridItem = styled(Grid)(({ theme }) => ({
 
 class ProgrammeHeadPanel extends FormPanel {
   render() {
-    const { edited } = this.props;
-    const readOnly = !!edited?.isDeleted;
+    const { edited, rights = [] } = this.props;
+    const readOnly = !!edited?.isDeleted || (!!edited?.id && !rights.includes(RIGHT_PROGRAMME_UPDATE));
     const programme = { ...edited };
 
     return (
